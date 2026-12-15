@@ -67,10 +67,16 @@ $(BUILD)/osdsys.elf: $(OSD_OBJ) osd/osd.ld
 $(BUILD)/%.bin: $(BUILD)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(BUILD)/$(NAME).bin: $(BUILD)/reset.bin $(BUILD)/ee.bin $(BUILD)/iop.bin $(BUILD)/osdsys.elf tools/rompack.py
+# Games load the memory card modules from rom0: by these names (modules/ps2sdk/README.md).
+MC_MODULES := SIO2MAN=sio2man.irx XSIO2MAN=sio2man.irx MCMAN=mcman-old.irx XMCMAN=mcman.irx \
+              MCSERV=mcserv-old.irx XMCSERV=mcserv.irx
+
+$(BUILD)/$(NAME).bin: $(BUILD)/reset.bin $(BUILD)/ee.bin $(BUILD)/iop.bin $(BUILD)/osdsys.elf tools/rompack.py \
+                      $(sort $(addprefix modules/ps2sdk/,$(foreach m,$(MC_MODULES),$(word 2,$(subst =, ,$(m))))))
 	$(PYTHON) tools/rompack.py --reset $(BUILD)/reset.bin --output $@ \
 	  --module EELOAD=$(BUILD)/ee.bin --module IOPBOOT=$(BUILD)/iop.bin \
-	  --module OSDSYS=$(BUILD)/osdsys.elf
+	  --module OSDSYS=$(BUILD)/osdsys.elf \
+	  $(foreach m,$(MC_MODULES),--module $(subst =,=modules/ps2sdk/,$(m)))
 
 clean:
 	rm -rf $(BUILD)

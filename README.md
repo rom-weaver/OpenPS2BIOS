@@ -4,6 +4,9 @@ An experimental replacement PlayStation 2 BIOS by Tamariba Devs, developed for
 emulators and tested in PCSX2. It includes an original boot screen and the EE and
 IOP kernels needed to start PS2 software. No Sony firmware is included.
 
+This rom-weaver fork also packs PS2SDK's memory card modules into the ROM, so games can load them
+from `rom0:` ([modules/ps2sdk](modules/ps2sdk/README.md)).
+
 > [!WARNING]
 > **For emulator use only. Do not flash or install this BIOS on a real PS2.**
 > Real console hardware is unsupported and untested. Installing an experimental
@@ -65,7 +68,8 @@ implementations to understand how things work, including PS2SDK’s interfaces
 and module-loading behavior. We have not used a separate team to turn those
 findings into a specification for the people writing the code.
 
-No Sony firmware is included. PS2SDK and PCSX2 are references; their
+No Sony firmware is included. In this fork, the ROM packs PS2SDK's memory card modules as
+binaries ([modules/ps2sdk](modules/ps2sdk/README.md)). Otherwise PS2SDK and PCSX2 are references; their
 implementation code has not been copied into this project.
 
 ## Contributing
@@ -114,7 +118,8 @@ resolved.
 
 ## License
 
-OpenPS2BIOS is licensed under the [MIT License](LICENSE).
+OpenPS2BIOS is licensed under the [MIT License](LICENSE). The PS2SDK modules in
+`modules/ps2sdk` are under the Academic Free License 2.0 ([LICENSE](modules/ps2sdk/LICENSE)).
 
 Copyright (c) 2026 Tamariba Devs.
 
