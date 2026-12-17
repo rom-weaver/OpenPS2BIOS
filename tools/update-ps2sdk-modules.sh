@@ -1,8 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Copies the PS2SDK memory card, controller, multitap and sound modules that the ROM packs
-# (modules/ps2sdk/README.md) out of a pinned ps2dev image, with PS2SDK's license,
-# and records their SHA-256 sums.
+# Copies the PS2SDK modules that the ROM packs (modules/ps2sdk/README.md) from a
+# pinned ps2dev image. Also copies PS2SDK's license and records the SHA-256 sums.
 set -eu
 
 image=${PS2DEV_IMAGE:-ps2dev/ps2dev@sha256:252bd30657839385a58774d1a622ed78c73f1d3c31956e3827e451fa0d92dccb}

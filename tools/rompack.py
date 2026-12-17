@@ -42,13 +42,10 @@ def _directory_entry(name: str, size: int) -> bytes:
 
 def _place(files: list[tuple[str, bytes]], directory_end: int,
            filler_at: int | None) -> tuple[list[tuple[str, int, bytes]], int | None]:
-    """Give each file after the directory its ROM offset.
+    """Place each file after the directory, or return the first file covering REGION_OFFSET.
 
-    Programs read the console region from a fixed ROM byte that repeats
-    ROMVER's region letter. Files are contiguous, so one of them could cover
-    that byte. A filler file named "-" (as in retail ROMs) goes before the
-    file at index filler_at and ends after the byte. Returns the placed files
-    and the index of the first file that would cover the byte, or None.
+    Programs read the console region from that byte, which repeats ROMVER's
+    region letter. A filler named "-", as in retail ROMs, goes before filler_at.
     """
     cursor = _align(directory_end)
     placed: list[tuple[str, int, bytes]] = []
@@ -82,16 +79,16 @@ def build_rom(reset: bytes, modules: list[tuple[str, bytes]], romver: bytes = RO
         files.append((name, data))
 
     # ROMDIR is the second file. Its size includes one all-zero terminator.
-    # A filler adds an entry, which moves every file, so place them again
-    # until none covers the region byte.
-    body = files[1:]
-    count = len(files) + 2
-    placed, overlap = _place(body, len(reset_data) + count * ENTRY.size, None)
-    if overlap is not None:
-        count += 1
-    while overlap is not None:
-        placed, overlap = _place(body, len(reset_data) + count * ENTRY.size, overlap)
-    directory_end = len(reset_data) + count * ENTRY.size
+    # A filler adds an entry, which moves every file. Place them again until
+    # none covers the region byte.
+    filler_at = None
+    while True:
+        count = len(files) + 2 + (filler_at is not None)
+        directory_end = len(reset_data) + count * ENTRY.size
+        placed, overlap = _place(files[1:], directory_end, filler_at)
+        if overlap is None:
+            break
+        filler_at = overlap
 
     records = [_directory_entry("RESET", len(reset_data)),
                _directory_entry("ROMDIR", count * ENTRY.size)]

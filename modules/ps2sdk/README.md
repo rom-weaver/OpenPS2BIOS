@@ -1,8 +1,7 @@
 # PS2SDK memory card, controller, multitap and sound modules
 
-The ROM packs these IOP modules from [PS2SDK](https://github.com/ps2dev/ps2sdk), so that games
-can load the memory card, controller, multitap and sound drivers from `rom0:` as they do with a
-retail BIOS. They
+The ROM packs these IOP modules from [PS2SDK](https://github.com/ps2dev/ps2sdk). Games can load
+the memory card, controller, multitap and sound drivers from `rom0:`, as with a retail BIOS. They
 are PS2SDK's own builds, licensed under the Academic Free License 2.0 ([LICENSE](LICENSE)).
 
 | ROM names | File | PS2SDK build |
@@ -22,5 +21,5 @@ are PS2SDK's own builds, licensed under the Academic Free License 2.0 ([LICENSE]
 from the `ps2dev/ps2dev` image it names, or from another image set in `PS2DEV_IMAGE`. It needs
 Docker.
 
-`SDRDRV` is not included: PS2SDK's build imports `libsd` functions 30 to 33, which its `LIBSD`
-does not export, so it cannot load.
+`SDRDRV` is not included. Its PS2SDK build imports `libsd` functions 30 to 33. `LIBSD` does not
+export them, so it cannot load.
