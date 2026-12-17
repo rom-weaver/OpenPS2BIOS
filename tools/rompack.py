@@ -14,7 +14,8 @@ ROM_SIZE = 4 * 1024 * 1024
 ALIGNMENT = 16
 ROMVER = b"0008AD20261214"
 ENTRY = struct.Struct("<10sHI")
-RESERVED_NAMES = {"RESET", "ROMDIR", "EXTINFO", "ROMVER"}
+RESERVED_NAMES = {"RESET", "ROMDIR", "EXTINFO", "ROMVER", "-"}
+FILLER_NAME = "-"
 REGION_OFFSET = 0x7FF52
 
 
@@ -39,6 +40,27 @@ def _directory_entry(name: str, size: int) -> bytes:
     return ENTRY.pack(encoded + b"\0" * (10 - len(encoded)), 0, size)
 
 
+def _place(files: list[tuple[str, bytes]], directory_end: int,
+           filler_at: int | None) -> tuple[list[tuple[str, int, bytes]], int | None]:
+    """Place each file after the directory, or return the first file covering REGION_OFFSET.
+
+    Programs read the console region from that byte, which repeats ROMVER's
+    region letter. A filler named "-", as in retail ROMs, goes before filler_at.
+    """
+    cursor = _align(directory_end)
+    placed: list[tuple[str, int, bytes]] = []
+    for index, (name, data) in enumerate(files):
+        if index == filler_at:
+            end = _align(REGION_OFFSET + 1)
+            placed.append((FILLER_NAME, cursor, b"\xff" * (end - cursor)))
+            cursor = end
+        if cursor <= REGION_OFFSET < cursor + len(data):
+            return placed, index
+        placed.append((name, cursor, data))
+        cursor = _align(cursor + len(data))
+    return placed, None
+
+
 def build_rom(reset: bytes, modules: list[tuple[str, bytes]], romver: bytes = ROMVER) -> bytes:
     """Return a 4 MiB ROM image; the unused area is erased (0xFF)."""
     if not reset:
@@ -57,27 +79,30 @@ def build_rom(reset: bytes, modules: list[tuple[str, bytes]], romver: bytes = RO
         files.append((name, data))
 
     # ROMDIR is the second file. Its size includes one all-zero terminator.
+    # A filler adds an entry, which moves every file. Place them again until
+    # none covers the region byte.
+    filler_at = None
+    while True:
+        count = len(files) + 2 + (filler_at is not None)
+        directory_end = len(reset_data) + count * ENTRY.size
+        placed, overlap = _place(files[1:], directory_end, filler_at)
+        if overlap is None:
+            break
+        filler_at = overlap
+
     records = [_directory_entry("RESET", len(reset_data)),
-               _directory_entry("ROMDIR", (len(files) + 2) * ENTRY.size)]
-    records.extend(_directory_entry(name, len(data)) for name, data in files[1:])
+               _directory_entry("ROMDIR", count * ENTRY.size)]
+    records.extend(_directory_entry(name, len(data)) for name, _, data in placed)
     directory = b"".join(records) + bytes(ENTRY.size)
 
     rom = bytearray(b"\xff" * ROM_SIZE)
     rom[:len(reset_data)] = reset_data
-    directory_end = len(reset_data) + len(directory)
     rom[len(reset_data):directory_end] = directory
-
-    cursor = _align(directory_end)
-    for name, data in files[1:]:
-        end = cursor + len(data)
+    for name, offset, data in placed:
+        end = offset + len(data)
         if end > ROM_SIZE:
             raise ValueError(f"ROM contents exceed the 4 MiB image at {name}")
-        # Programs read the console region from this fixed ROM byte; it
-        # repeats ROMVER's region letter, so no file may cover it.
-        if cursor <= REGION_OFFSET < end:
-            raise ValueError(f"{name} overlaps the region byte at {REGION_OFFSET:#x}")
-        rom[cursor:end] = data
-        cursor = _align(end)
+        rom[offset:end] = data
     rom[REGION_OFFSET] = romver[4]
     return bytes(rom)
 

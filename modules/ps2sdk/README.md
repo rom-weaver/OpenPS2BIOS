@@ -1,7 +1,7 @@
-# PS2SDK memory card and controller modules
+# PS2SDK memory card, controller, multitap and sound modules
 
-The ROM packs these IOP modules from [PS2SDK](https://github.com/ps2dev/ps2sdk), so that games
-can load the memory card and controller drivers from `rom0:` as they do with a retail BIOS. They
+The ROM packs these IOP modules from [PS2SDK](https://github.com/ps2dev/ps2sdk). Games can load
+the memory card, controller, multitap and sound drivers from `rom0:`, as with a retail BIOS. They
 are PS2SDK's own builds, licensed under the Academic Free License 2.0 ([LICENSE](LICENSE)).
 
 | ROM names | File | PS2SDK build |
@@ -13,9 +13,13 @@ are PS2SDK's own builds, licensed under the Academic Free License 2.0 ([LICENSE]
 | `XMCSERV` | `mcserv.irx` | `iop/memorycard/mcserv` |
 | `PADMAN` | `padman-old.irx` | `iop/input/padman-1300` |
 | `XPADMAN` | `padman.irx` | `iop/input/padman` |
+| `MTAPMAN` | `mtapman-1400.irx` | `iop/sio/mtapman-1400` |
+| `XMTAPMAN` | `mtapman.irx` | `iop/sio/mtapman` |
+| `LIBSD` | `libsd.irx` | `iop/sound/libsd` |
 
 [SHA256SUMS](SHA256SUMS) lists their digests. `tools/update-ps2sdk-modules.sh` copies them again
 from the `ps2dev/ps2dev` image it names, or from another image set in `PS2DEV_IMAGE`. It needs
 Docker.
 
-The multitap modules are not included.
+`SDRDRV` is not included. Its PS2SDK build imports `libsd` functions 30 to 33. `LIBSD` does not
+export them, so it cannot load.

@@ -67,9 +67,11 @@ $(BUILD)/osdsys.elf: $(OSD_OBJ) osd/osd.ld
 $(BUILD)/%.bin: $(BUILD)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
-# Games load the memory card and controller modules from rom0: by these names (modules/ps2sdk/README.md).
+# Games load memory card, controller, multitap and sound modules from rom0: by these names
+# (modules/ps2sdk/README.md).
 PS2SDK_MODULES := SIO2MAN=sio2man.irx XSIO2MAN=sio2man.irx MCMAN=mcman-old.irx XMCMAN=mcman.irx \
-                  MCSERV=mcserv-old.irx XMCSERV=mcserv.irx PADMAN=padman-old.irx XPADMAN=padman.irx
+                  MCSERV=mcserv-old.irx XMCSERV=mcserv.irx PADMAN=padman-old.irx XPADMAN=padman.irx \
+                  MTAPMAN=mtapman-1400.irx XMTAPMAN=mtapman.irx LIBSD=libsd.irx
 
 $(BUILD)/$(NAME).bin: $(BUILD)/reset.bin $(BUILD)/ee.bin $(BUILD)/iop.bin $(BUILD)/osdsys.elf tools/rompack.py \
                       $(sort $(addprefix modules/ps2sdk/,$(foreach m,$(PS2SDK_MODULES),$(word 2,$(subst =, ,$(m))))))
