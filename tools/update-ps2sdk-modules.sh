@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Copies the PS2SDK memory card and controller modules that the ROM packs
+# Copies the PS2SDK memory card, controller, multitap and sound modules that the ROM packs
 # (modules/ps2sdk/README.md) out of a pinned ps2dev image, with PS2SDK's license,
 # and records their SHA-256 sums.
 set -eu
@@ -13,7 +13,8 @@ mkdir -p "$out"
 docker run --rm -v "$out:/out" "$image" sh -c '
 	set -e
 	cd "$PS2SDK/iop/irx"
-	cp sio2man.irx mcman.irx mcman-old.irx mcserv.irx mcserv-old.irx padman.irx padman-old.irx /out/
+	cp sio2man.irx mcman.irx mcman-old.irx mcserv.irx mcserv-old.irx padman.irx padman-old.irx \
+		mtapman.irx mtapman-1400.irx libsd.irx /out/
 	cp "$PS2SDK/LICENSE" /out/LICENSE
 	chown "$1" /out/*' sh "$(id -u):$(id -g)"
 cd "$out"
