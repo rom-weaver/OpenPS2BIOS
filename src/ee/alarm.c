@@ -2,11 +2,13 @@
 #include "openbios/alarm.h"
 #include "openbios/ee.h"
 
+#define T2_MODE (*(volatile uint32_t *)0xb0001010u)
 #define T3_COUNT (*(volatile uint32_t *)0xb0001800u)
 #define T3_MODE (*(volatile uint32_t *)0xb0001810u)
 #define T3_COMP (*(volatile uint32_t *)0xb0001820u)
 #define INTC_MASK (*(volatile uint32_t *)0xb000f010u)
 #define TIMER_MODE 0x083u /* H-sync clock, count enabled, no interrupts. */
+#define TIMER_ENABLED 0x080u
 #define TIMER_IRQS 0x300u /* Compare and overflow interrupts. */
 #define TIMER_FLAGS 0xc00u
 /* Status bits for running programs: IE, the INTC and DMAC masks, EIE, and EDI
@@ -98,6 +100,10 @@ static void rearm(void) {
 }
 void ob_ee_alarm_init(void) {
     ob_alarm_init(&alarms);
+    /* Ape Escape 2 seeds its random numbers from T2's count without starting
+       T2, and hangs on a zero seed. T2 keeps counting across program loads, so
+       a new program does not start near zero. */
+    if (!(T2_MODE & TIMER_ENABLED)) T2_MODE = TIMER_MODE;
     T3_MODE = TIMER_FLAGS;
     T3_COUNT = 0;
     previous_count = 0;
