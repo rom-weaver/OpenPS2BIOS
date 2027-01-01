@@ -39,6 +39,9 @@ emulator versions.
 Prebuilt ROM images are attached to each release on the
 [Releases page](../../releases). To build it yourself, see below.
 
+`.github/workflows/release.yml` publishes them. Each push to `main` publishes the prerelease `nightly-<commit>`.
+To publish a numbered release, `v<version>-rw.<number>`, run the "Release" workflow by hand in GitHub Actions.
+
 ## Building
 
 Requirements:
