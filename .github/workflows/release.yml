@@ -1,7 +1,8 @@
 # Builds OpenPS2BIOS and publishes it as a GitHub release.
 #
-# - Every push to main publishes a prerelease, nightly-<commit>.
-# - Run workflow (workflow_dispatch) publishes a numbered release, v<VERSION in Makefile>-rw.<number>.
+# - Every push to main publishes a prerelease, <upstream>-nightly.<commit>.
+# - Run workflow (workflow_dispatch) publishes a numbered release, <upstream>-rw.<number>.
+# <upstream> is the newest upstream release in the branch's history, so an upstream merge updates it.
 #
 # Published files are never replaced, because rom-weaver pins their checksums.
 name: Release
@@ -11,8 +12,8 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      version:
-        description: Release number such as 1. Leave empty for the next number.
+      number:
+        description: Release number, the N in <upstream version>-rw.N. Leave empty for the next one.
         required: false
         default: ''
 
@@ -43,30 +44,34 @@ jobs:
         id: tag
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          NUMBER: ${{ inputs.number }}
         run: |
-          base=$(gh api "repos/$GITHUB_REPOSITORY/contents/Makefile?ref=$GITHUB_SHA" \
-            -H 'Accept: application/vnd.github.raw' | sed -n 's/^VERSION := //p')
-          [ -n "$base" ] || { echo "::error::No VERSION in Makefile"; exit 1; }
-          prefix="v$base-rw."
-          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$prefix" --jq '.[].ref')
-          last=$(sed "s|^refs/tags/$prefix||" <<<"$tags" | grep -E '^[0-9]+$' | sort -V | tail -n 1 || true)
+          # The newest upstream release in this commit's history is the version the fork is based on.
+          git init -q --bare "$RUNNER_TEMP/history"
+          cd "$RUNNER_TEMP/history"
+          git fetch -q --no-tags --filter=tree:0 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git fetch -q --no-tags --filter=tree:0 "https://github.com/TamaribaEmu/OpenPS2BIOS.git" 'refs/tags/v*:refs/tags/v*'
+          base=$(git describe --tags --abbrev=0 --exclude '*-*' "$GITHUB_SHA")
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            tag="nightly-${GITHUB_SHA::7}"
+            tag="$base-nightly.${GITHUB_SHA::7}"
           else
-            if [ -z "$VERSION" ]; then
-              VERSION="$((${last:-0} + 1))"
+            tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$base-rw." --jq '.[].ref')
+            if [ -z "$NUMBER" ]; then
+              last=$(grep -oE '[0-9]+$' <<<"$tags" | sort -n | tail -n 1 || true)
+              NUMBER=$((${last:-0} + 1))
             fi
-            [[ "$VERSION" =~ ^[0-9]+$ ]] || { echo "::error::Invalid version: $VERSION"; exit 1; }
-            tag="$prefix$VERSION"
+            [[ "$NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid release number: $NUMBER"; exit 1; }
+            tag="$base-rw.$NUMBER"
             if grep -qxF "refs/tags/$tag" <<<"$tags"; then
               echo "::error::$tag exists already; published files are never replaced"
               exit 1
             fi
           fi
+          # Release notes start at the latest numbered release, also across upstream versions.
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) || previous=
           {
             echo "tag=$tag"
-            echo "previous=${last:+$prefix$last}"
+            echo "previous=$previous"
           } >>"$GITHUB_OUTPUT"
           echo "Tag: $tag" >>"$GITHUB_STEP_SUMMARY"
 
