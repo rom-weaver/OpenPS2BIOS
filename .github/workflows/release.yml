@@ -1,0 +1,156 @@
+# Builds OpenPS2BIOS and publishes it as a GitHub release.
+#
+# - Every push to main publishes a prerelease, nightly-<commit>.
+# - Run workflow (workflow_dispatch) publishes a numbered release, v<VERSION in Makefile>-rw.<number>.
+#
+# Published files are never replaced, because rom-weaver pins their checksums.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release number such as 1. Leave empty for the next number.
+        required: false
+        default: ''
+
+permissions: {}
+
+# One group per commit, so a later merge never cancels or replaces an earlier nightly.
+concurrency:
+  group: core-release-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || 'numbered' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Choose the tag
+    if: github.repository == 'rom-weaver/OpenPS2BIOS' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      previous: ${{ steps.tag.outputs.previous }}
+    steps:
+      - name: Choose the tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          base=$(gh api "repos/$GITHUB_REPOSITORY/contents/Makefile?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw' | sed -n 's/^VERSION := //p')
+          [ -n "$base" ] || { echo "::error::No VERSION in Makefile"; exit 1; }
+          prefix="v$base-rw."
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$prefix" --jq '.[].ref')
+          last=$(sed "s|^refs/tags/$prefix||" <<<"$tags" | grep -E '^[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="nightly-${GITHUB_SHA::7}"
+          else
+            if [ -z "$VERSION" ]; then
+              VERSION="$((${last:-0} + 1))"
+            fi
+            [[ "$VERSION" =~ ^[0-9]+$ ]] || { echo "::error::Invalid version: $VERSION"; exit 1; }
+            tag="$prefix$VERSION"
+            if grep -qxF "refs/tags/$tag" <<<"$tags"; then
+              echo "::error::$tag exists already; published files are never replaced"
+              exit 1
+            fi
+          fi
+          {
+            echo "tag=$tag"
+            echo "previous=${last:+$prefix$last}"
+          } >>"$GITHUB_OUTPUT"
+          echo "Tag: $tag" >>"$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build the BIOS
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      LLVM_VERSION: '23.1.7'
+      LLVM_SHA256: bfee2ae6c504a25959214f4af7bfaa7e29b4aaef54f98f59daa3385449c5baf0
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache LLVM
+        id: llvm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/llvm
+          key: llvm-${{ runner.os }}-${{ env.LLVM_SHA256 }}
+
+      - name: Install LLVM
+        if: steps.llvm.outputs.cache-hit != 'true'
+        run: |
+          archive="$RUNNER_TEMP/llvm.tar.zst"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/LLVM-$LLVM_VERSION-Linux-X64.tar.zst"
+          echo "$LLVM_SHA256  $archive" | sha256sum -c -
+          mkdir -p ~/llvm
+          tar -I 'zstd -d --long=30' -xf "$archive" -C ~/llvm --strip-components=1 --wildcards \
+            '*/bin/clang' '*/bin/clang-23' '*/bin/ld.lld' '*/bin/lld' '*/bin/llvm-objcopy' '*/lib/clang/23/include/*'
+
+      - name: Build and package the BIOS
+        run: |
+          PATH="$HOME/llvm/bin:$PATH" make -j"$(nproc)"
+          version=$(sed -n 's/^VERSION := //p' Makefile)
+          mkdir -p "$RUNNER_TEMP/release"
+          cp build/OpenPS2BIOS.bin "$RUNNER_TEMP/release/OpenPS2BIOS-$version-memcard.bin"
+          cd "$RUNNER_TEMP/release"
+          sha256sum ./*.bin >SHA256SUMS
+
+      - name: Keep the release files with the run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+
+      - name: Publish
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: |
+          sha256sum -c SHA256SUMS
+          # A rerun keeps the release that exists: other projects pin its checksums.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG exists already."
+            exit 0
+          fi
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          args=(--target "$GITHUB_SHA" --title "OpenPS2BIOS $TAG" --generate-notes
+            --notes "OpenPS2BIOS with PS2SDK's memory card, controller, multitap and sound modules, built from $GITHUB_SHA by $run_url. The modules are PS2SDK binaries under the Academic Free License 2.0. For emulator use only. Do not flash or install this BIOS on a real PS2.")
+          [ -z "$PREVIOUS" ] || args+=(--notes-start-tag "$PREVIOUS")
+          if [ "$GITHUB_EVENT_NAME" = push ]; then args+=(--prerelease); else args+=(--latest); fi
+          gh release create "$TAG" ./* "${args[@]}"
